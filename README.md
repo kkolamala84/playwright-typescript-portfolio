@@ -27,18 +27,30 @@ see `docs/app-overview-saucedemo.md`, then `docs/requirements.md` and `specs/*.m
 cd playwright-typescript-portfolio
 npm install
 npx playwright install chromium
-export SAUCE_PASSWORD='<saucedemo password>'   # shown on the SauceDemo login page
-export API_PASSWORD='<dummyjson password>'     # DummyJSON demo user password
+cp .env.example .env    # then fill in SAUCE_PASSWORD / API_PASSWORD in .env
+                        # (.env is gitignored; CI uses GitHub Secrets instead)
 npm test                    # all 55, fully parallel
 npm run report              # HTML report
 ```
 
-Passwords are **never committed**: Env files hold usernames/roles/test data
-only. In CI they are injected from GitHub Secrets into the test jobs:
+## Secrets (no passwords in this repo)
+
+Passwords are **never committed** — not in Env files, docs, or this README.
+Env files hold usernames, roles, and test data only. Two secrets are needed:
+
+| Secret | Used for | Where to get the value |
+|--------|----------|------------------------|
+| `SAUCE_PASSWORD` | SauceDemo UI login (all personas, all ENVs) | Shown on the SauceDemo login page |
+| `API_PASSWORD` | DummyJSON API login | DummyJSON auth documentation |
+
+- **Local:** copy `.env.example` to `.env` and fill in the two values.
+  `.env` is gitignored; `playwright.config.ts` loads it automatically.
+- **CI:** injected from GitHub Secrets into the test jobs only:
 
 ```bash
 gh secret set SAUCE_PASSWORD   # paste the value when prompted
 gh secret set API_PASSWORD
+gh secret list                # names + dates only, values never shown
 ```
 
 ## Run by TEST_TYPE / team / feature / environment
@@ -82,7 +94,8 @@ CROSS_BROWSER=1 npm test    # adds Firefox + WebKit projects
 ## Architecture
 
 ```
-config/env/Env_QA|STAGING|PROD.json   users + roles + test data per ENV
+config/env/Env_QA|STAGING|PROD.json   users + roles + test data per ENV (no secrets)
+.env.example                          template for local secrets (.env is gitignored)
 src/config/        env loader, TEST_TYPE/TEAM/FEATURE tag filter, proxy support
 src/helpers/       sign-in, race-safe auth, mocking, accessibility (Axe)
 src/pages/         Page objects + header component (assertions stay in tests)
@@ -106,7 +119,7 @@ parallel (`fullyParallel`). Best practices and the reasoning behind them:
 - `playwright.yml` — PRs run **P1**, pushes to main run **Regression**,
   manual runs pick ENV / TEST_TYPE / TEAM / FEATURE. A plan job counts the
   selected tests and builds a shard matrix at **max 20 tests per shard**
-  (55 tests → 3 shards); blob reports merge into one HTML report, published to **GitHub Pages** at `reports/run-<n>/` and `reports/latest/` (artifact kept as backup). Enable Pages once: Settings → Pages → Deploy from a branch → `gh-pages` / root.
+  (55 tests → 3 shards); blob reports merge into one HTML report, published to **GitHub Pages** at `reports/run-<n>/` and `reports/latest/` (artifact kept as backup) — e.g. https://kkolamala84.github.io/playwright-typescript-portfolio/reports/latest/ Enable Pages once: Settings → Pages → Deploy from a branch → `gh-pages` / root.
 - `prod-smoke.yml` — post-deploy **PROD Smoke** gate.
 - `nightly.yml` — nightly Regression; on failure, failures are categorised
   (flaky / test_data / env_issue / product_bug) and a triage issue is opened.
@@ -138,13 +151,34 @@ Five subagents in `.claude/agents/` (details: `docs/agent-pipeline.md`,
 Playwright MCP (`.mcp.json`, `--isolated`) is for exploration/authoring;
 CI executes deterministic specs only.
 
+**Running the agents:** they are Claude Code subagents, so they need
+Claude Code with a paid Claude plan (Pro or above; the free plan excludes
+Claude Code) or an Anthropic API key (pay-per-token). CI never needs them.
+Install with `npm install -g @anthropic-ai/claude-code`, run `claude` in
+this repo, and invoke by name, e.g. *"Use the test-case-reviewer agent to
+review test-cases/test-cases.csv against the specs"* (read-only — the safe
+first test).
+
+If you use the API-key route instead of a subscription, add
+`ANTHROPIC_API_KEY` to your local `.env` (template in `.env.example`;
+`.env` is gitignored, never commit the key) and load it before starting
+Claude Code:
+
+```bash
+set -a; source .env; set +a
+claude
+```
+
+Note: when `ANTHROPIC_API_KEY` is set, Claude Code bills the API key even
+if you also have a subscription — leave it unset to use your plan.
+
 ## Honest limitations
 
 - Public demo sites: QA/STAGING/PROD files point at the same public
   instances (the framework pattern is what transfers; swap URLs/secrets per env).
 - SauceDemo personas are demo accounts, not real RBAC.
 - DummyJSON writes are simulated, not persisted.
-- Passwords come from GitHub Secrets in CI / exported env vars locally;
+- Passwords come from GitHub Secrets in CI / a gitignored local `.env` file;
   nothing secret is committed, even though these are public demo accounts.
 - Observed but not yet covered: Dynamic Catalog (Lazy Load/Spinner/Slider),
   Reset App State, footer/social links — listed in the app overview as
