@@ -1,0 +1,44 @@
+name: Post-Deploy Prod Smoke
+
+# Smoke tests are the post-deploy gate for PROD: small, fast, and
+# read-mostly. Run manually after a deploy, or wire your deploy pipeline
+# to trigger this workflow (workflow_dispatch / repository_dispatch).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ENV: PROD
+  TEST_TYPE: Smoke
+  TEAM: all
+  FEATURE: all
+
+jobs:
+  smoke:
+    name: Prod smoke (ENV=PROD, TEST_TYPE=Smoke)
+    runs-on: ubuntu-latest
+    container:
+      # Browsers + system deps preinstalled: no per-shard
+      # `playwright install --with-deps` (the 4m37s shard-2 delay).
+      # Keep this tag in sync with @playwright/test in package.json.
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      options: --ipc=host
+    env:
+      SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+      API_PASSWORD: ${{ secrets.API_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npx playwright test
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prod-smoke-report
+          path: |
+            playwright-report/
+            test-results/results.json
+          retention-days: 14

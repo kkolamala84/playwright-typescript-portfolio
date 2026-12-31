@@ -1,0 +1,162 @@
+name: Playwright Tests
+
+# PRs run the P1 fast-feedback gate. Pushes to main run Regression.
+# Manual runs choose ENV / TEST_TYPE / TEAM / FEATURE.
+# Tests are sharded at most 20 per shard (plan job computes the matrix).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Environment
+        type: choice
+        options: [QA, STAGING, PROD]
+        default: QA
+      test_type:
+        description: TEST_TYPE
+        type: choice
+        options: [All, Smoke, P1, Regression, API, Accessibility]
+        default: Regression
+      team:
+        description: Team
+        type: choice
+        options: [all, alpha, beta, gamma]
+        default: all
+      feature:
+        description: Feature tag (login, inventory, cart, checkout, upload, widgets, mocking, api, accessibility, all)
+        type: string
+        default: all
+
+permissions:
+  contents: read
+
+env:
+  ENV: ${{ inputs.env || 'QA' }}
+  TEST_TYPE: ${{ inputs.test_type || (github.event_name == 'pull_request' && 'P1' || 'Regression') }}
+  TEAM: ${{ inputs.team || 'all' }}
+  FEATURE: ${{ inputs.feature || 'all' }}
+  TESTS_PER_SHARD: '20'
+
+jobs:
+  plan:
+    name: Plan shards (max 20 tests each)
+    runs-on: ubuntu-latest
+    outputs:
+      total: ${{ steps.plan.outputs.total }}
+      shard_count: ${{ steps.plan.outputs.shard_count }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validate test-case CSV against spec tags
+        run: npm run validate:test-cases
+      - name: Typecheck
+        run: npm run typecheck
+      - id: plan
+        name: Count selected tests and plan shards
+        run: node scripts/plan-shards.mjs
+
+  test:
+    name: Test shard ${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }}
+    needs: plan
+    runs-on: ubuntu-latest
+    container:
+      # Browsers + system deps preinstalled: no per-shard
+      # `playwright install --with-deps` (the 4m37s shard-2 delay).
+      # Keep this tag in sync with @playwright/test in package.json.
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      options: --ipc=host
+    env:
+      SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+      API_PASSWORD: ${{ secrets.API_PASSWORD }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - name: Run shard ${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }} (ENV=${{ env.ENV }} TEST_TYPE=${{ env.TEST_TYPE }} TEAM=${{ env.TEAM }})
+        run: npx playwright test --shard=${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }}
+      - name: Upload blob report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 7
+      - name: Upload JSON results (for triage)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.shard }}
+          path: test-results/results.json
+          retention-days: 7
+
+  report:
+    name: Merge shard reports
+    needs: [plan, test]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # publish the HTML report to the gh-pages branch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Download blob reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+      - name: Merge into one HTML report
+        run: npx playwright merge-reports --reporter html ./all-blob-reports
+      - name: Upload HTML report
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-html-report
+          path: playwright-report/
+          retention-days: 14
+      - name: Stage GitHub Pages site (latest + this run)
+        run: |
+          mkdir -p pages-site/reports
+          cp -r playwright-report "pages-site/reports/run-${{ github.run_number }}"
+          cp -r playwright-report pages-site/reports/latest
+          cat > pages-site/index.html <<'HTML'
+          <!doctype html><html lang="en"><head><meta charset="utf-8">
+          <title>Playwright Reports</title></head><body>
+          <h1>Playwright Reports</h1>
+          <p><a href="reports/latest/">Latest run</a></p>
+          </body></html>
+          HTML
+      - name: Publish HTML report to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./pages-site
+          keep_files: true # keep reports/run-<n> from earlier runs
+      - name: Summary
+        run: |
+          echo "### Playwright run" >> "$GITHUB_STEP_SUMMARY"
+          echo "- ENV: \`$ENV\`  TEST_TYPE: \`$TEST_TYPE\`  TEAM: \`$TEAM\`  FEATURE: \`$FEATURE\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Selected tests: ${{ needs.plan.outputs.total }} in ${{ needs.plan.outputs.shard_count }} shard(s), max 20 per shard" >> "$GITHUB_STEP_SUMMARY"
+          echo "- HTML report (this run): https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/run-${{ github.run_number }}/" >> "$GITHUB_STEP_SUMMARY"
+          echo "- HTML report (latest): https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/" >> "$GITHUB_STEP_SUMMARY"
+          echo "- The **playwright-html-report** artifact is also attached as a backup." >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail if any shard failed
+        if: needs.test.result != 'success'
+        run: |
+          echo "One or more test shards failed; see the merged report."
+          exit 1

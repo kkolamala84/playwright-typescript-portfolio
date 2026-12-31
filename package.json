@@ -1,0 +1,35 @@
+{
+  "description": "Production-style Playwright + TypeScript portfolio: multi-env, multi-user auth with race-safe storageState, POM, fixtures, API + mocking, sharded GitHub Actions, and a Claude agent pipeline.",
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "@axe-core/playwright": "^4.10.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "playwright-typescript-portfolio",
+  "private": true,
+  "scripts": {
+    "plan:shards": "node scripts/plan-shards.mjs",
+    "report": "playwright show-report",
+    "test": "playwright test",
+    "test:api": "TEST_TYPE=API playwright test",
+    "test:headed": "playwright test --headed",
+    "test:list": "playwright test --list",
+    "test:p1": "TEST_TYPE=P1 playwright test",
+    "test:regression": "TEST_TYPE=Regression playwright test",
+    "test:smoke": "TEST_TYPE=Smoke playwright test",
+    "test:team-alpha": "TEAM=alpha playwright test",
+    "test:team-beta": "TEAM=beta playwright test",
+    "test:team-gamma": "TEAM=gamma playwright test",
+    "test:ui": "playwright test --ui",
+    "triage": "node scripts/triage-failures.mjs test-results/results.json triage-report.md",
+    "typecheck": "tsc --noEmit",
+    "validate:test-cases": "node scripts/validate-test-cases.mjs",
+    "test:accessibility": "TEST_TYPE=Accessibility playwright test"
+  },
+  "type": "commonjs",
+  "version": "1.0.0"
+}

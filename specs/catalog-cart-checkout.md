@@ -1,0 +1,5 @@
+# Spec: Catalog, Cart, Checkout (@feature-inventory/@feature-cart/@feature-checkout)
+- Catalog lists 6 products matching Env test data; sorts by name and price both ways. (FR-CAT-1/2)
+- Product details show name/price/description; back returns to catalog. (FR-CAT-3)
+- Add/remove updates badge; cart lists items, survives reload, continue-shopping works. (FR-CART-1/2)
+- Checkout validates first/last/postal in order; totals add up; finish confirms and empties cart. (FR-CHK-1/2/3)

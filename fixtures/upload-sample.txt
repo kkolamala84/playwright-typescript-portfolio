@@ -1,0 +1,2 @@
+Playwright file-upload sample
+Generated for the portfolio upload test.

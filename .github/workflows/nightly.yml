@@ -1,0 +1,103 @@
+name: Nightly Regression + Triage
+
+# Full regression every night. On failure, the triage job categorises
+# failures (flaky / test_data / env_issue / product_bug) and opens an
+# issue for the triage_failures agent / a human to review.
+
+on:
+  schedule:
+    - cron: '0 7 * * *' # 07:00 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  ENV: QA
+  TEST_TYPE: Regression
+  TEAM: all
+  FEATURE: all
+  TESTS_PER_SHARD: '20'
+
+jobs:
+  plan:
+    name: Plan shards (max 20 tests each)
+    runs-on: ubuntu-latest
+    outputs:
+      shard_count: ${{ steps.plan.outputs.shard_count }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: plan
+        run: node scripts/plan-shards.mjs
+
+  test:
+    name: Nightly shard ${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }}
+    needs: plan
+    runs-on: ubuntu-latest
+    container:
+      # Browsers + system deps preinstalled: no per-shard
+      # `playwright install --with-deps` (the 4m37s shard-2 delay).
+      # Keep this tag in sync with @playwright/test in package.json.
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      options: --ipc=host
+    env:
+      SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+      API_PASSWORD: ${{ secrets.API_PASSWORD }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npx playwright test --shard=${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }}
+      - name: Upload blob + JSON results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-${{ matrix.shard }}
+          path: |
+            blob-report/
+            test-results/results.json
+          retention-days: 14
+
+  triage:
+    name: Triage failures
+    needs: test
+    if: always() && needs.test.result != 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download shard results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nightly-*
+          path: nightly-artifacts
+      - name: Categorise failures
+        run: |
+          mkdir -p triage-input
+          find nightly-artifacts -name results.json -exec cp {} triage-input/ \; || true
+          # Merge is intentionally simple: triage the first shard file with
+          # failures; the agent reviews traces for the rest.
+          FIRST=$(find triage-input -name results.json | head -1)
+          node scripts/triage-failures.mjs "$FIRST" triage-report.md
+          cat triage-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Open triage issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create triage --description "Nightly failure triage" --color D93F0B 2>/dev/null || true
+          gh issue create \
+            --title "Nightly regression failures: $(date -u +%F) (run ${{ github.run_number }})" \
+            --label triage \
+            --body-file triage-report.md

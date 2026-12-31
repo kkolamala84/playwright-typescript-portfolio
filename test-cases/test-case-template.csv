@@ -1,0 +1,2 @@
+TC_ID,FEATURE,Title,Priority,Team,TEST_TYPE,Is_Regression,Is_P1,Is_Smoke,Role,Preconditions,Steps,Test_Data,Expected_Result,Automation_Status,Spec_File,Tags
+TC-XXX,login,Example: user signs in,P1,alpha,Smoke,Yes,Yes,Yes,customer,Logged out,1. ...; 2. ...,Env user: standard,...,Not automated,tests/auth/login.spec.ts,@smoke @p1 @regression @team-alpha @feature-login

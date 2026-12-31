@@ -1,0 +1,87 @@
+{
+  "apiBaseURL": "https://dummyjson.com",
+  "apiUsers": [
+    {
+      "displayName": "Emily Johnson",
+      "key": "apiAdmin",
+      "role": "api-admin",
+      "username": "emilys"
+    }
+  ],
+  "baseURL": "https://www.saucedemo.com",
+  "environment": "PROD",
+  "testData": {
+    "apiSearchTerm": "phone",
+    "checkout": {
+      "firstName": "Prod",
+      "lastName": "Kolamala",
+      "postalCode": "98052"
+    },
+    "products": [
+      {
+        "name": "Sauce Labs Backpack",
+        "price": 29.99
+      },
+      {
+        "name": "Sauce Labs Bike Light",
+        "price": 9.99
+      },
+      {
+        "name": "Sauce Labs Bolt T-Shirt",
+        "price": 15.99
+      },
+      {
+        "name": "Sauce Labs Fleece Jacket",
+        "price": 49.99
+      },
+      {
+        "name": "Sauce Labs Onesie",
+        "price": 7.99
+      },
+      {
+        "name": "Test.allTheThings() T-Shirt (Red)",
+        "price": 15.99
+      }
+    ],
+    "uploadFile": "fixtures/upload-sample.txt"
+  },
+  "users": [
+    {
+      "displayName": "Standard Customer",
+      "key": "standard",
+      "role": "customer",
+      "username": "standard_user"
+    },
+    {
+      "displayName": "Locked Customer",
+      "key": "locked",
+      "role": "locked-customer",
+      "username": "locked_out_user"
+    },
+    {
+      "displayName": "Problem Customer",
+      "key": "problem",
+      "role": "customer",
+      "username": "problem_user"
+    },
+    {
+      "displayName": "Slow Customer",
+      "key": "performance",
+      "role": "customer",
+      "username": "performance_glitch_user"
+    },
+    {
+      "displayName": "Error Customer",
+      "key": "error",
+      "role": "customer",
+      "username": "error_user"
+    },
+    {
+      "displayName": "Visual Customer",
+      "key": "visual",
+      "role": "customer",
+      "username": "visual_user"
+    }
+  ],
+  "widgetsBaseURL": "https://the-internet.herokuapp.com"
+}
